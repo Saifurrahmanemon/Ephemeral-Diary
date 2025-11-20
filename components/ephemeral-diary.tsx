@@ -17,6 +17,7 @@ export default function EphemeralDiary() {
   const [displayText, setDisplayText] = useState<string[]>([])
   const [thoughts, setThoughts] = useState<Array<{ id: number; text: string }>>([])
   const [isDisappearing, setIsDisappearing] = useState(false)
+  const [disappearingThoughtId, setDisappearingThoughtId] = useState<number | null>(null)
   const timerRef = useRef<number | null>(null)
   const disappearTimerRef = useRef<number | null>(null)
   const lastInputAt = useRef<number>(0)
@@ -28,12 +29,15 @@ export default function EphemeralDiary() {
       // Animation complete, clear input
       setValue("")
       setIsDisappearing(false)
+      setDisappearingThoughtId(null)
     }
   }, [displayText.length, isDisappearing])
 
   // Called on each keystroke
   function handleChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const v = e.target.value
+    if (disappearingThoughtId !== null) return
+
     setValue(v)
     setDisplayText(v.split(""))
     setIsDisappearing(false)
@@ -50,7 +54,11 @@ export default function EphemeralDiary() {
         setIsDisappearing(true)
         thoughtIdRef.current++
         const currentThoughtId = thoughtIdRef.current
-        setThoughts((prev) => [...prev, { id: currentThoughtId, text: v }])
+        setDisappearingThoughtId(currentThoughtId)
+        // This prevents the thought from appearing twice
+
+        // Clear displayText immediately to start letter-by-letter removal
+        setDisplayText(v.split(""))
 
         let letterIndex = 0
         disappearTimerRef.current = window.setInterval(() => {
@@ -64,11 +72,16 @@ export default function EphemeralDiary() {
             letterIndex++
             return prev.slice(0, prev.length - 1)
           })
-        }, 40) as unknown as number
+        }, 30) as unknown as number
 
-        window.setTimeout(() => {
-          setThoughts((prev) => prev.filter((t) => t.id !== currentThoughtId))
-        }, 1500)
+        window.setTimeout(
+          () => {
+            setValue("")
+            setIsDisappearing(false)
+            setDisappearingThoughtId(null)
+          },
+          v.length * 30 + 100,
+        )
       }
     }, 1000)
   }
@@ -137,10 +150,17 @@ export default function EphemeralDiary() {
                     <motion.span
                       initial="hidden"
                       animate="visible"
+                      exit="exit"
                       variants={{
                         visible: {
                           transition: {
-                            staggerChildren: 0.02,
+                            staggerChildren: isDisappearing ? 0.015 : 0.02,
+                          },
+                        },
+                        exit: {
+                          transition: {
+                            staggerChildren: 0.015,
+                            staggerDirection: -1,
                           },
                         },
                       }}
@@ -151,8 +171,9 @@ export default function EphemeralDiary() {
                           variants={{
                             hidden: { opacity: 0, y: 4 },
                             visible: { opacity: 1, y: 0 },
+                            exit: { opacity: 0, y: -4 },
                           }}
-                          transition={{ duration: 0.3, ease: "easeOut" }}
+                          transition={{ duration: 0.25, ease: "easeInOut" }}
                         >
                           {letter}
                         </motion.span>
